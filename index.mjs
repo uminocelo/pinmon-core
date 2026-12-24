@@ -5,20 +5,27 @@ import vm from "node:vm";
 export const files = [
   "math.js",
   "body.js",
-  "genes.js",
-  "creature.js",
+  "elements.js",
+  "icons.js",
+  "skeleton.js",
+  "armor.js",
+  "medals.js",
+  "robot.js",
   "picture.js",
 ];
 const code = files
   .map((file) => readFileSync(new URL(file, import.meta.url), "utf8"))
   .join("\n");
-const names =
-  "{ pinmonMath, pinmonBody, pinmonGenes, pinmonCreature, pinmonPicture }";
+const names = `{ pinmonBody, pinmonElements, pinmonIcons, pinmonSkeleton,
+  pinmonArmor, pinmonMedals, pinmonRobot, pinmonPicture }`;
 export const {
-  pinmonMath,
   pinmonBody,
-  pinmonGenes,
-  pinmonCreature,
+  pinmonElements,
+  pinmonIcons,
+  pinmonSkeleton,
+  pinmonArmor,
+  pinmonMedals,
+  pinmonRobot,
   pinmonPicture,
 } = vm.runInThisContext(`(() => { ${code}\nreturn ${names}; })()`, {
   filename: "pinmon-core",

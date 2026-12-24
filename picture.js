@@ -1,9 +1,9 @@
-// Pictures of a generated pinmon, for menus, flat games and README cards.
+// Pictures of a pinmon, for menus, flat games and README cards.
 // A small software renderer draws the 3D body on a pixel grid, so a picture
 // is the same everywhere and needs no graphics card, not even in the server.
 const pinmonPicture = (() => {
   const { unit, dot, cross } = pinmonMath;
-  // Two pixels for every pixel of the first pinmon's 48px art.
+  // Games show the picture on a 48px grid, so every pixel is half of theirs.
   const size = 96,
     ground = 84;
   const ink = "#191835";
@@ -18,6 +18,7 @@ const pinmonPicture = (() => {
   const views = {
     turned: facing([0.58, 0.3, 0.82]),
     front: facing([0, 0.16, 1]),
+    medal: facing([0.3, 0.14, 1]),
   };
   const sun = unit([-0.15, 0.85, 0.75]);
 
@@ -31,7 +32,7 @@ const pinmonPicture = (() => {
     if (pose === "land") return { root: { size: [1.07, 0.88, 1.07] } };
     if (pose === "jump" || pose === "fall") {
       // Mid-step, the limbs are spread.
-      const moving = pinmonCreature.pose(genes, 170, true, false);
+      const moving = pinmonRobot.pose(genes, 170, true, false);
       return {
         ...moving,
         root: {
@@ -99,10 +100,10 @@ const pinmonPicture = (() => {
   }
   // Building takes longest, so the poses of one pinmon share its body.
   let last = {};
-  function model(stage, genes, elements, view) {
-    const key = JSON.stringify([stage, genes, elements, view]);
+  function model(rank, genes, armor, view) {
+    const key = JSON.stringify([rank, genes, armor, view]);
     if (last.key !== key) {
-      const parts = pinmonCreature.build(stage, genes, elements);
+      const parts = pinmonRobot.build(rank, genes, armor);
       const rest = look(parts, {}, view);
       last = { key, parts, rest, fit: frame(rest, view) };
     }
@@ -124,11 +125,14 @@ const pinmonPicture = (() => {
     if (tone > 0.12) return hex(color);
     return hex(color.map((v, i) => v * 0.68 + [0.03, 0.02, 0.08][i]));
   }
-  function draw(stage, genes, elements = [], pose = "idle", view = "turned") {
-    const { parts, rest, fit } = model(stage, genes, elements, view);
-    const { scale, middle, low } = fit;
-    const shapes =
-      pose === "idle" ? rest : look(parts, angles(genes, pose), view);
+  function draw(rank, genes, armor = {}, pose = "idle", view = "turned") {
+    const { parts, rest, fit } = model(rank, genes, armor, view);
+    return raster(
+      pose === "idle" ? rest : look(parts, angles(genes, pose), view),
+      fit,
+    );
+  }
+  function raster(shapes, { scale, middle, low }) {
     const depth = new Float64Array(size * size).fill(-Infinity),
       owner = new Int32Array(size * size).fill(-1),
       grid = Array.from({ length: size }, () => Array(size).fill(null));
@@ -200,15 +204,23 @@ const pinmonPicture = (() => {
   }
   // The menus repeat a few poses, and public cards are often asked for again.
   const made = new Map();
-  function svg(...args) {
-    const key = JSON.stringify(args);
-    const picture = made.get(key) ?? trace(...args);
-    made.delete(key);
-    made.set(key, picture);
-    if (made.size > 40) made.delete(made.keys().next().value);
-    return picture;
-  }
-  const trace = (...args) => paths(draw(...args));
+  const kept =
+    (kind, trace) =>
+    (...args) => {
+      const key = kind + JSON.stringify(args);
+      const picture = made.get(key) ?? paths(trace(...args));
+      made.delete(key);
+      made.set(key, picture);
+      if (made.size > 40) made.delete(made.keys().next().value);
+      return picture;
+    };
+  const svg = kept("pinmon", draw);
+  // Every medal has the same size, in the middle of its picture.
+  const medal = kept("medal", (rank, kind, name) =>
+    raster(look([pinmonMedals.build(rank, kind, name)], {}, "medal"), {
+      ...{ scale: 145, middle: 0, low: (size / 2 - ground) / 145 },
+    }),
+  );
   function paths(grid) {
     const runs = new Map();
     for (const [y, row] of grid.entries())
@@ -231,48 +243,51 @@ const pinmonPicture = (() => {
       "</svg>"
     );
   }
-  // The egg wears the colors of the pinmon inside. Cracks go from 0 to 3.
-  function egg({ coat, second, accent }, cracks = 0) {
+  // A new pinmon waits in a capsule with the colors of its skeleton. Open goes
+  // from 0, closed, to 3.
+  function capsule({ shell, frame, light }, open = 0) {
     const grid = Array.from({ length: size }, () => Array(size).fill(null));
-    const rgb = (color) =>
-      [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255);
-    const shell = rgb(coat).map((v) => v + (1 - v) * 0.55);
-    // Narrow at the top, and half as wide as it is tall below.
-    const tall = 58,
-      top = ground - tall;
-    const half = (y) => {
-      const t = (y + 0.5 - top) / tall;
-      return t <= 0 || t >= 1
-        ? 0
-        : 23 * Math.sqrt(4 * t * (1 - t)) * (0.76 + t * 0.34);
-    };
-    const spots = [
-      [38, 48, 5, second],
-      [57, 42, 4, accent],
-      [52, 63, 6, second],
-      [34, 67, 4, accent],
-      [62, 73, 4, second],
-      [46, 34, 3, accent],
-    ];
-    for (let y = top; y < ground; y++)
+    const [metal, dark, glow] = [shell, frame, light].map((color) =>
+      [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255),
+    );
+    const wide = 22,
+      seam = 56;
+    // The lid rises, and light comes out below it.
+    const lift = [0, 3, 8, 15][open];
+    const row = (y, half, color, light = 0) => {
       for (let x = 0; x < size; x++) {
-        const across = (x + 0.5 - size / 2) / (half(y) || 1);
-        if (Math.abs(across) >= 1) continue;
-        const spot = spots.find(
-          ([i, j, r]) => (x - i) ** 2 + (y - j) ** 2 < r * r,
-        );
-        const tone = 0.95 - (y - top) / tall - across * 0.35;
-        grid[y][x] = shade(spot ? rgb(spot[3]) : shell, tone + 0.15, false);
+        const across = (x + 0.5 - size / 2) / half;
+        if (Math.abs(across) < 1)
+          grid[y][x] = shade(color, 0.55 - across * 0.6 + light, false);
       }
-    // A jagged line that grows from the middle to both sides.
-    const reach = [0, 9, 17, 30][cracks];
-    for (let i = -reach; i <= reach; i++) {
-      const y = 54 + Math.abs((((i % 8) + 8) % 8) - 4) * 2;
-      for (const j of cracks === 3 ? [0, 1, 2] : [0, 1])
-        if (grid[y + j]?.[48 + i])
-          grid[y + j][48 + i] = cracks === 3 && j === 1 ? "#fff6c9" : ink;
+    };
+    for (let y = seam - lift; y < seam; y++)
+      row(y, wide - 5, y % 3 ? [1, 0.98, 0.86] : glow, 1);
+    for (let i = 0; i < 30; i++) {
+      const half =
+        wide * Math.min(1, Math.sqrt(1 - (1 - i / 22) ** 2 * (i < 22)));
+      row(seam - lift - 30 + i, half || 5, i > 25 ? dark : metal);
     }
-    const body = grid.map((row) => row.map(Boolean));
+    for (let i = 0; i < ground - seam; i++)
+      row(
+        seam + i,
+        wide - Math.max(0, i - 20) * 0.9,
+        i < 4 || i > 23 ? dark : metal,
+      );
+    // A window, and eyes that wake up when the lid moves.
+    const top = seam - lift - 21;
+    for (let y = 0; y < 13; y++)
+      for (let x = -13; x < 13; x++) {
+        const corner = Math.min(y, 12 - y) + Math.min(x + 13, 12 - x);
+        if (corner < 3) continue;
+        const eye =
+          open > 0 && y > 2 && y < 10 && Math.abs(Math.abs(x + 0.5) - 6) < 2;
+        grid[top + y][size / 2 + x] = eye ? hex(glow) : "#1b1a35";
+      }
+    // A light on the base.
+    for (let y = 67; y < 71; y++)
+      for (let x = 46; x < 50; x++) grid[y][x] = hex(glow);
+    const body = grid.map((line) => line.map(Boolean));
     for (let y = 1; y < size - 1; y++)
       for (let x = 1; x < size - 1; x++)
         if (
@@ -282,5 +297,5 @@ const pinmonPicture = (() => {
           grid[y][x] = ink;
     return paths(grid);
   }
-  return { draw, svg, egg, size, ground };
+  return { draw, svg, medal, capsule, size, ground };
 })();
