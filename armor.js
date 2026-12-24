@@ -1736,21 +1736,27 @@ const pinmonArmor = (() => {
     const text = [...types, ...paradigms].join(" ").toLowerCase();
     return hints.find(([, hint]) => hint.test(text))?.[0] ?? "apps";
   }
-  // The head follows the strongest family, the arms the second and the legs
-  // the third. A family counts with 5% of the code. Two families share the
-  // legs with the first, and one gives a full set.
-  function pick(languages) {
+  // The families of someone's code, the strongest first. One counts with 5%.
+  function strongest(languages) {
     const total = languages.reduce((n, { bytes }) => n + bytes, 0);
     const sums = {};
     for (const language of languages) {
       const family = familyOf(language);
       sums[family] = (sums[family] ?? 0) + language.bytes;
     }
-    const order = Object.keys(families)
+    return Object.keys(families)
       .filter((family) => sums[family] > 0 && sums[family] >= total * 0.05)
       .sort((a, b) => sums[b] - sums[a]);
-    const [head = "web", arms = head, legs = head] = order;
+  }
+  // The head follows the strongest family, the arms the second and the legs
+  // the third. Two families share the legs with the first, and one gives a
+  // full set.
+  function pick(languages) {
+    const [head = "web", arms = head, legs = head] = strongest(languages);
     return { head, arms, legs };
   }
-  return { wear, families, places, dress, familyOf, pick, colors, steps };
+  return {
+    ...{ wear, families, places, dress, known },
+    ...{ familyOf, strongest, pick, colors, steps },
+  };
 })();

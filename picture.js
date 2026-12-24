@@ -211,7 +211,7 @@ const pinmonPicture = (() => {
       const picture = made.get(key) ?? paths(trace(...args));
       made.delete(key);
       made.set(key, picture);
-      if (made.size > 40) made.delete(made.keys().next().value);
+      if (made.size > 120) made.delete(made.keys().next().value);
       return picture;
     };
   const svg = kept("pinmon", draw);
@@ -221,6 +221,46 @@ const pinmonPicture = (() => {
       ...{ scale: 145, middle: 0, low: (size / 2 - ground) / 145 },
     }),
   );
+  // One armor piece by itself, or only its shape. Pairs show one side, and
+  // boots both.
+  const shown = {
+    ...{ head: /^helmet$/, chest: /^chest$/, back: /^back$/ },
+    ...{ shoulders: /^shoulderR$/, forearms: /^guardR0$/ },
+    ...{ right: /^guardR0$/, left: /^guardL0$/, legs: /^(greave|boot)/ },
+  };
+  const stand = pinmonSkeleton.create(
+    { id: 0, created: 0 },
+    { legs: 2, arms: 2, height: 5, build: "standard", head: "round" },
+  );
+  const piece = kept("piece", (place, kind, element, shape = false) => {
+    // The back shows from Diamond, and everything else from Platinum.
+    const parts = pinmonRobot.build(place === "back" ? 5 : 4, stand, {
+      element,
+      wears: { [place]: kind },
+    });
+    const seen = look(parts, {}, "turned").filter((_, i) =>
+      shown[place].test(parts[i].name),
+    );
+    // In the middle of its picture.
+    const span = (axis) => {
+      let least = Infinity,
+        most = -Infinity;
+      for (const { seen: spots } of seen.flat())
+        for (let k = axis; k < spots.length; k += 4) {
+          least = Math.min(least, spots[k]);
+          most = Math.max(most, spots[k]);
+        }
+      return [(least + most) / 2, most - least];
+    };
+    const [middle, wide] = span(0),
+      [center, high] = span(1);
+    const scale = 82 / Math.max(wide, high);
+    const low = center - (ground - size / 2) / scale;
+    const grid = raster(seen, { scale, middle, low });
+    return shape
+      ? grid.map((row) => row.map((color) => color && "#57548a"))
+      : grid;
+  });
   function paths(grid) {
     const runs = new Map();
     for (const [y, row] of grid.entries())
@@ -297,5 +337,5 @@ const pinmonPicture = (() => {
           grid[y][x] = ink;
     return paths(grid);
   }
-  return { draw, svg, medal, capsule, size, ground };
+  return { draw, svg, medal, piece, capsule, size, ground };
 })();
