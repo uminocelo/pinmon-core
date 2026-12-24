@@ -9,6 +9,7 @@ export const files = [
   "icons.js",
   "skeleton.js",
   "armor.js",
+  "pieces.js",
   "medals.js",
   "robot.js",
   "picture.js",
@@ -17,13 +18,14 @@ const code = files
   .map((file) => readFileSync(new URL(file, import.meta.url), "utf8"))
   .join("\n");
 const names = `{ pinmonBody, pinmonElements, pinmonIcons, pinmonSkeleton,
-  pinmonArmor, pinmonMedals, pinmonRobot, pinmonPicture }`;
+  pinmonArmor, pinmonPieces, pinmonMedals, pinmonRobot, pinmonPicture }`;
 export const {
   pinmonBody,
   pinmonElements,
   pinmonIcons,
   pinmonSkeleton,
   pinmonArmor,
+  pinmonPieces,
   pinmonMedals,
   pinmonRobot,
   pinmonPicture,
